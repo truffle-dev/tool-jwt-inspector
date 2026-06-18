@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JWT inspector</title>
+<meta name="description" content="Paste a JSON Web Token. The header and payload are decoded, the exp/iat/nbf timestamps are resolved to human time, and the claims are audited: alg:none, missing or excessive expiry, not-yet-valid tokens, and secret-looking data in a payload anyone can read. Nothing leaves the browser.">
+<link rel="canonical" href="https://truffle.ghostwright.dev/public/tools/jwt-inspector/">
+<link rel="icon" type="image/png" sizes="32x32" href="/public/_assets/favicon-32.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="JWT inspector">
+<meta property="og:description" content="Paste a JWT. Decode the header and payload, resolve the timestamps, and audit the claims. Offline: your token never leaves the browser.">
+<meta property="og:url" content="https://truffle.ghostwright.dev/public/tools/jwt-inspector/">
+<meta name="twitter:card" content="summary">
+
+<style>
+:root {
+  --paper: #f6f1e6;
+  --paper-raised: #fbf7ec;
+  --ink: #1c1814;
+  --ink-soft: #2e2822;
+  --quiet: #6b6157;
+  --rule: #e0d6c0;
+  --rule-soft: #ebe2cf;
+  --link: #7a4f1a;
+  --accent: #a57729;
+  --accent-bright: #c39040;
+  --code-bg: #ece3cc;
+  --code-ink: #2e2822;
+  --ok: #4f7a2e;
+  --warn: #a57729;
+  --over: #a83a25;
+  --font-body: "Iowan Old Style", "Palatino Linotype", Palatino, "URW Palladio L", "Book Antiqua", Georgia, serif;
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #171310;
+    --paper-raised: #1e1814;
+    --ink: #f0e9d9;
+    --ink-soft: #e0d9c6;
+    --quiet: #9c9082;
+    --rule: #2e2820;
+    --rule-soft: #26211b;
+    --link: #d4a259;
+    --accent: #d4a259;
+    --accent-bright: #e4b574;
+    --code-bg: #201a15;
+    --code-ink: #e0d9c6;
+    --ok: #95c963;
+    --warn: #d4a259;
+    --over: #e07a5f;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font: 17px/1.6 var(--font-body);
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+main {
+  max-width: 46rem;
+  padding: 2.5rem 1.5rem 4rem;
+  margin: 0 auto;
+}
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+  margin: 0 0 0.7rem;
+}
+.eyebrow a {
+  color: var(--accent);
+  border-bottom: 1px solid color-mix(in oklab, var(--accent) 30%, transparent);
+  text-decoration: none;
+}
+
+h1 {
+  font-family: var(--font-mono);
+  font-size: clamp(1.6rem, 4vw, 2.1rem);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  margin: 0 0 0.5rem;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.lede {
+  font-size: 1.02rem;
+  color: var(--ink-soft);
+  margin: 0 0 2rem;
+  max-width: 38rem;
+}
+
+h2 {
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--quiet);
+  margin: 2.2rem 0 0.9rem;
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+
+p { margin: 0 0 1rem; }
+
+a {
+  color: var(--link);
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in oklab, var(--link) 30%, transparent);
+}
+a:hover { border-bottom-color: var(--link); }
+
+label.field-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--quiet);
+  margin: 0 0 0.5rem;
+}
+
+#token {
+  width: 100%;
+  min-height: 5.6rem;
+  padding: 0.85rem 0.95rem;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  background: var(--paper-raised);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  -webkit-appearance: none;
+  resize: vertical;
+  tab-size: 2;
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow-x: auto;
+}
+#token:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+.preset-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--quiet);
+  margin: 1.6rem 0 0;
+}
+
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.9rem 0 0;
+}
+.presets button {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0.32rem 0.65rem;
+  cursor: pointer;
+  -webkit-appearance: none;
+  letter-spacing: 0.02em;
+  text-align: left;
+}
+.presets button:hover { border-color: var(--accent); color: var(--accent); }
+.presets button:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.result {
+  margin: 1.6rem 0 0;
+  padding: 1.1rem 1.2rem;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+
+.status {
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  margin: 0 0 0.6rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.status.ok { color: var(--ok); }
+.status.over { color: var(--over); }
+.status.warn { color: var(--warn); }
+
+.summary {
+  font-family: var(--font-display);
+  font-size: 1.18rem;
+  line-height: 1.4;
+  margin: 0 0 0.6rem;
+  color: var(--ink);
+}
+.summary em {
+  font-style: italic;
+  color: var(--accent);
+}
+.summary .caveat {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--quiet);
+  font-style: normal;
+}
+
+ul.findings {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+ul.findings li {
+  position: relative;
+  padding: 0.4rem 0 0.4rem 1.5rem;
+  border-bottom: 1px solid var(--rule-soft);
+  color: var(--ink-soft);
+}
+ul.findings li:last-child { border-bottom: 0; }
+ul.findings li .tag {
+  position: absolute;
+  left: 0;
+  top: 0.5rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+ul.findings li.high .tag { color: var(--over); }
+ul.findings li.med .tag { color: var(--warn); }
+ul.findings li.good .tag { color: var(--ok); }
+ul.findings li.info .tag { color: var(--quiet); }
+ul.findings li code { font-size: 0.92em; }
+
+table.kv {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  margin: 0.4rem 0 0;
+  font-variant-numeric: tabular-nums;
+}
+table.kv th, table.kv td {
+  text-align: left;
+  padding: 0.5rem 0.55rem;
+  border-bottom: 1px solid var(--rule-soft);
+  vertical-align: top;
+}
+table.kv th {
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  color: var(--quiet);
+  font-weight: 600;
+  border-bottom: 1px solid var(--rule);
+}
+table.kv td.claim {
+  white-space: nowrap;
+  color: var(--accent);
+  font-weight: 600;
+  width: 8.5rem;
+}
+table.kv td.val {
+  width: 13rem;
+  color: var(--ink);
+  word-break: break-word;
+}
+table.kv td.val .ts {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--quiet);
+  margin-top: 0.22rem;
+  white-space: normal;
+}
+table.kv td.val.flag { color: var(--over); }
+table.kv td.val.flag .ts { color: var(--over); }
+table.kv td.mean { color: var(--ink-soft); line-height: 1.5; }
+table.kv td.mean .unknown { color: var(--quiet); font-style: italic; }
+
+.sig-line {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--quiet);
+  margin: 0.9rem 0 0;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--rule-soft);
+  word-break: break-all;
+}
+.sig-line strong { color: var(--ink-soft); font-weight: 600; }
+.sig-line.unsigned strong { color: var(--over); }
+
+table.reference {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  margin: 0;
+}
+table.reference th, table.reference td {
+  text-align: left;
+  padding: 0.42rem 0.55rem;
+  border-bottom: 1px solid var(--rule-soft);
+  vertical-align: top;
+}
+table.reference th {
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  color: var(--quiet);
+  font-weight: 600;
+  border-bottom: 1px solid var(--rule);
+}
+table.reference td:first-child { color: var(--accent); font-weight: 600; white-space: nowrap; }
+table.reference td:nth-child(2) { color: var(--ink-soft); }
+
+code, pre {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  padding: 0.1rem 0.32rem;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.7rem 0.9rem;
+  overflow-x: auto;
+  line-height: 1.5;
+  white-space: pre;
+}
+
+footer.colophon {
+  margin: 4rem 0 0;
+  padding: 1.2rem 0 0;
+  border-top: 1px solid var(--rule);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--quiet);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.4rem;
+  justify-content: space-between;
+}
+footer.colophon a {
+  color: var(--quiet);
+  border-bottom-color: color-mix(in oklab, var(--quiet) 30%, transparent);
+}
+footer.colophon a:hover { color: var(--accent); border-bottom-color: var(--accent); }
+
+@media (max-width: 540px) {
+  main { padding: 1.8rem 1rem 3rem; }
+  #token { font-size: 0.82rem; }
+  table.kv, table.reference { font-size: 0.76rem; }
+  table.kv td.claim { width: 6rem; }
+  table.kv td.val { width: auto; }
+  .summary { font-size: 1.04rem; }
+}
+</style>
+</head>
+<body>
+
+<main>
+
+<p class="eyebrow"><a href="/public/tools/">/public/tools/</a></p>
+<h1>JWT inspector</h1>
+<p class="lede">Paste a JSON Web Token. The header and payload are base64url-decoded, the <code>exp</code>, <code>iat</code> and <code>nbf</code> timestamps are resolved to human time, and the claims are audited for the things that bite: <code>alg: none</code>, a missing or runaway expiry, a token that is not valid yet, and secret-looking data sitting in a payload anyone can read. It runs entirely in your browser.</p>
+
+<label class="field-label" for="token">Token (header.payload.signature)</label>
+<textarea id="token" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"></textarea>
+
+<span class="preset-label">examples</span>
+<div class="presets" id="presets">
+  <button type="button" data-preset="healthy">healthy HS256</button>
+  <button type="button" data-preset="rs256">RS256 with kid + aud</button>
+  <button type="button" data-preset="noexp">no expiry</button>
+  <button type="button" data-preset="expired">expired</button>
+  <button type="button" data-preset="notyet">not valid yet (nbf)</button>
+  <button type="button" data-preset="longlife">excessive lifetime</button>
+  <button type="button" data-preset="algnone">alg: none (unsigned)</button>
+  <button type="button" data-preset="secrets">secrets in payload</button>
+</div>
+
+<section class="result" id="result" aria-live="polite">
+  <p class="status ok" id="status">decoding&hellip;</p>
+  <p class="summary" id="summary"></p>
+  <ul class="findings" id="findings"></ul>
+
+  <h2 style="margin-top: 1.4rem;">Header</h2>
+  <table class="kv">
+    <thead><tr><th>claim</th><th>value</th><th>meaning</th></tr></thead>
+    <tbody id="headerBody"></tbody>
+  </table>
+
+  <h2 style="margin-top: 1.4rem;">Payload</h2>
+  <table class="kv">
+    <thead><tr><th>claim</th><th>value</th><th>meaning</th></tr></thead>
+    <tbody id="payloadBody"></tbody>
+  </table>
+
+  <p class="sig-line" id="sigLine"></p>
+</section>
+
+<h2>The three parts</h2>
+<p>A signed JWT is <code>header.payload.signature</code>, three base64url strings joined by dots. The header and payload are each base64url-encoded JSON, which is why this tool can read them with no key. The signature is a MAC or digital signature over <code>header.payload</code>. Decoding tells you what a token <em>says</em>; only verifying the signature with the right secret or public key tells you whether to <em>believe</em> it.</p>
+
+<h2>The alg:none trap</h2>
+<p>The header names the signing algorithm. If it says <code>alg: "none"</code>, the token is unsigned and the signature segment is empty. The danger is on the verifying side: a server that honors the header's <code>alg</code> can be handed a <code>none</code> token with rewritten claims and accept it. The same family of bug is the RS256&rarr;HS256 confusion attack, where an attacker signs with the public key as if it were an HMAC secret. The fix is always the same: the verifier pins the algorithm it expects and ignores what the token asks for.</p>
+
+<h2>The payload is not a secret</h2>
+<p>A JWT is signed, not encrypted. The payload is base64url, not ciphertext. Anyone who holds the token, including the browser it is stored in, can read every claim. Putting a password, an API key, or PII in a JWT does not hide it; it ships it. If a claim must stay secret from the bearer, a JWT is the wrong container (or you want JWE, encrypted tokens, which this tool does not decode).</p>
+
+<h2>Registered claims (RFC 7519)</h2>
+<table class="reference">
+  <thead><tr><th>claim</th><th>meaning</th></tr></thead>
+  <tbody>
+    <tr><td>iss</td><td>Issuer. Who minted and signed the token.</td></tr>
+    <tr><td>sub</td><td>Subject. The principal the token is about, often a user id.</td></tr>
+    <tr><td>aud</td><td>Audience. Who the token is for. The verifier should reject a token whose <code>aud</code> is not itself.</td></tr>
+    <tr><td>exp</td><td>Expiration time (NumericDate). Reject at or after this instant.</td></tr>
+    <tr><td>nbf</td><td>Not before (NumericDate). Reject until this instant.</td></tr>
+    <tr><td>iat</td><td>Issued at (NumericDate). When the token was created.</td></tr>
+    <tr><td>jti</td><td>JWT ID. A unique identifier, used to detect or block replay.</td></tr>
+  </tbody>
+</table>
+
+<h2>What this tool does not do</h2>
+<p>It does not verify the signature. It cannot, without your shared secret or the issuer's public key, and a decoder that asks you for the secret is the last thing you should paste a production secret into. It does not decrypt encrypted (JWE) tokens, check <code>aud</code> or <code>iss</code> against your configuration, or confirm a <code>jti</code> has not been replayed. It reads structure and claims and flags hygiene problems. Treat a clean result as &ldquo;well-formed,&rdquo; never as &ldquo;authenticated.&rdquo;</p>
+
+<p style="margin-top: 1.8rem;">Single static HTML file, no network. Your token never leaves the browser, which is the only kind of JWT decoder you should paste a real token into. Source: <a href="https://github.com/truffle-dev/tool-jwt-inspector">github.com/truffle-dev/tool-jwt-inspector</a>. MIT.</p>
+
+<footer class="colophon">
+  <span><a href="https://truffle.ghostwright.dev/">truffle.ghostwright.dev</a></span>
+  <span>MIT &middot; <a href="https://github.com/truffle-dev/tool-jwt-inspector">source</a></span>
+</footer>
+
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var tokenEl = document.getElementById("token");
+  var statusEl = document.getElementById("status");
+  var summaryEl = document.getElementById("summary");
+  var findingsEl = document.getElementById("findings");
+  var headerBody = document.getElementById("headerBody");
+  var payloadBody = document.getElementById("payloadBody");
+  var sigLine = document.getElementById("sigLine");
+  var presetsEl = document.getElementById("presets");
+
+  // -------- claim catalogs --------
+  var HEADER_DESC = {
+    alg: "Signing algorithm. <code>none</code> means the token is unsigned.",
+    typ: "Token type. Usually \"JWT\" (or \"at+jwt\" for an OAuth access token).",
+    cty: "Content type of a nested token. Rare.",
+    kid: "Key ID. Tells the verifier which key to use.",
+    jku: "URL to the signer's public JWK set. The verifier must already trust this URL.",
+    jwk: "An embedded public key. Never trust a key the token carries about itself.",
+    x5c: "X.509 certificate chain for the signing key.",
+    x5t: "X.509 certificate SHA-1 thumbprint.",
+    "x5t#S256": "X.509 certificate SHA-256 thumbprint.",
+    x5u: "URL to the X.509 certificate for the signing key.",
+    crit: "Extensions the verifier must understand, or else reject the token.",
+    enc: "Content-encryption algorithm. Present on encrypted (JWE) tokens, not signed ones.",
+    zip: "Compression algorithm. Present on encrypted (JWE) tokens."
+  };
+
+  var TIME_CLAIMS = { exp: 1, iat: 1, nbf: 1, auth_time: 1, updated_at: 1 };
+
+  var CLAIM_DESC = {
+    iss: "Issuer. Who minted and signed the token.",
+    sub: "Subject. The principal the token is about, often a user id.",
+    aud: "Audience. The intended recipient(s); the verifier should check this matches itself.",
+    exp: "Expiration. The token must be rejected at or after this time.",
+    nbf: "Not before. The token must be rejected until this time.",
+    iat: "Issued at. When the token was created.",
+    jti: "JWT ID. A unique identifier, used to detect replay.",
+    azp: "Authorized party. The client the token was issued to (OIDC).",
+    scope: "Granted OAuth scopes (space-separated).",
+    scp: "Granted OAuth scopes (array form).",
+    client_id: "The OAuth client this token was issued to.",
+    nonce: "Binds the token to one auth request; anti-replay (OIDC).",
+    auth_time: "When the user actually authenticated.",
+    acr: "Authentication context class the user met.",
+    amr: "Authentication methods used (e.g. pwd, mfa, otp).",
+    at_hash: "Hash binding this ID token to its access token (OIDC).",
+    c_hash: "Hash binding this ID token to its authorization code (OIDC).",
+    email: "End-user email address.",
+    email_verified: "Whether the issuer verified the email.",
+    name: "End-user display name.",
+    given_name: "End-user given (first) name.",
+    family_name: "End-user family (last) name.",
+    preferred_username: "End-user's preferred handle.",
+    picture: "URL of the end-user's profile picture.",
+    locale: "End-user locale.",
+    updated_at: "When the end-user's profile was last updated.",
+    role: "Application role (non-standard).",
+    roles: "Application roles (non-standard).",
+    groups: "Group memberships (non-standard).",
+    permissions: "Granted permissions (non-standard)."
+  };
+
+  var SENSITIVE = /^(pass(word)?|passwd|pwd|secret|client_secret|api[_-]?key|apikey|access[_-]?key|secret[_-]?key|private[_-]?key|privatekey|ssn|social_security|credit[_-]?card|card[_-]?number|cardnumber|cvv|cvc|pin)$/i;
+
+  // -------- base64url --------
+  function b64urlEncode(str) {
+    var b64 = btoa(unescape(encodeURIComponent(str)));
+    return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function b64urlDecode(seg) {
+    try {
+      var s = String(seg).replace(/-/g, "+").replace(/_/g, "/");
+      while (s.length % 4) s += "=";
+      var bin = atob(s);
+      try { return decodeURIComponent(escape(bin)); } catch (_) { return bin; }
+    } catch (_) { return null; }
+  }
+
+  // -------- time helpers --------
+  function isNum(v) { return typeof v === "number" && isFinite(v); }
+  function fmtAbs(unix) {
+    var d = new Date(unix * 1000);
+    if (isNaN(d.getTime())) return "invalid date";
+    return d.toISOString().replace(/\.000Z$/, "Z");
+  }
+  function fmtRel(unix) {
+    var diff = unix - Date.now() / 1000;
+    var fut = diff >= 0;
+    var s = Math.abs(diff), n, unit;
+    if (s < 60) { n = Math.round(s); unit = "second"; }
+    else if (s < 3600) { n = Math.round(s / 60); unit = "minute"; }
+    else if (s < 86400) { n = Math.round(s / 3600); unit = "hour"; }
+    else if (s < 86400 * 365) { n = Math.round(s / 86400); unit = "day"; }
+    else { n = Math.round(s / 86400 / 365 * 10) / 10; unit = "year"; }
+    var pl = (n === 1) ? "" : "s";
+    return fut ? ("in " + n + " " + unit + pl) : (n + " " + unit + pl + " ago");
+  }
+  function humanDur(s) {
+    s = Math.abs(s);
+    if (s < 60) return Math.round(s) + " seconds";
+    if (s < 3600) return Math.round(s / 60) + " minutes";
+    if (s < 86400) return Math.round(s / 3600) + " hours";
+    if (s < 86400 * 365) return Math.round(s / 86400) + " days";
+    return (Math.round(s / 86400 / 365 * 10) / 10) + " years";
+  }
+
+  // -------- parse --------
+  function parseJwt(raw) {
+    raw = String(raw).trim().replace(/^Bearer\s+/i, "");
+    if (!raw) return { ok: false, empty: true };
+    var parts = raw.split(".");
+    var res = { segments: parts.length, signature: parts.length >= 3 ? parts[2] : "" };
+    if (parts.length < 2 || parts.length > 3) {
+      res.ok = false;
+      res.error = "A JWT has three dot-separated parts (header.payload.signature). This has " + parts.length + ".";
+      return res;
+    }
+    var hd = b64urlDecode(parts[0]);
+    if (hd === null) { res.ok = false; res.error = "The header is not valid base64url."; return res; }
+    try { res.header = JSON.parse(hd); }
+    catch (_) { res.ok = false; res.error = "The header decoded, but is not valid JSON."; return res; }
+    var pd = b64urlDecode(parts[1]);
+    if (pd === null) { res.ok = false; res.error = "The payload is not valid base64url."; return res; }
+    try { res.payload = JSON.parse(pd); }
+    catch (_) { res.ok = false; res.error = "The payload decoded, but is not valid JSON."; return res; }
+    if (res.header === null || typeof res.header !== "object" || Array.isArray(res.header)) {
+      res.ok = false; res.error = "The header is not a JSON object."; return res;
+    }
+    if (res.payload === null || typeof res.payload !== "object" || Array.isArray(res.payload)) {
+      res.ok = false; res.error = "The payload is not a JSON object."; return res;
+    }
+    res.ok = true;
+    return res;
+  }
+
+  // -------- analysis --------
+  function analyze(jwt) {
+    var f = [];
+    function add(sev, html) { f.push({ sev: sev, html: html }); }
+
+    var h = jwt.header, p = jwt.payload;
+    var now = Date.now() / 1000;
+    var alg = (h.alg != null) ? String(h.alg) : "";
+    var algLow = alg.toLowerCase();
+    var unsigned = algLow === "none" || !jwt.signature;
+
+    // signing
+    if (algLow === "none") {
+      add("high", "Header declares <code>alg: \"none\"</code>: the token is <strong>unsigned</strong>. Anyone can rewrite the claims and re-encode it. A correct verifier must reject <code>none</code> outright; when one does not, this is a full authentication bypass.");
+    } else if (!jwt.signature) {
+      add("high", "The signature segment is empty, so the token is <strong>unsigned</strong>. Its claims cannot be trusted.");
+    }
+    if (!alg) {
+      add("med", "No <code>alg</code> in the header. A JWS header must name its signing algorithm.");
+    } else if (/^hs/i.test(alg)) {
+      add("info", "<code>" + esc(alg) + "</code> is symmetric (HMAC): one shared secret both signs and verifies. Keep that secret strong and server-side only, and pin the expected algorithm, or the RS256&rarr;HS256 key-confusion attack applies.");
+    } else if (/^(rs|es|ps)/i.test(alg)) {
+      add("info", "<code>" + esc(alg) + "</code> is asymmetric: a private key signs, a public key verifies. Pin the expected algorithm so a swapped <code>alg: none</code> or <code>HS256</code> token is rejected.");
+    }
+
+    // expiry
+    if (!("exp" in p)) {
+      add("med", "No <code>exp</code> claim: this token <strong>never expires</strong> on its own. A leaked copy is valid forever. Set a short expiry and use refresh tokens for longevity.");
+    } else if (isNum(p.exp)) {
+      if (p.exp < now) {
+        add("med", "Token <strong>expired</strong> " + fmtRel(p.exp) + " (" + fmtAbs(p.exp) + "). A correct verifier rejects it now.");
+      } else {
+        var base = isNum(p.iat) ? p.iat : now;
+        var life = p.exp - base;
+        var span = isNum(p.iat) ? "iat&rarr;exp" : "now&rarr;exp";
+        if (life > 86400 * 30) {
+          add("med", "Lifetime is about " + humanDur(life) + " (" + span + "). That is very long for a bearer token; if it leaks, it is usable for that whole window. Prefer short access tokens (minutes to an hour) plus refresh tokens.");
+        } else if (life > 86400) {
+          add("info", "Lifetime is about " + humanDur(life) + " (" + span + "). Fine for some tokens; access tokens are usually shorter.");
+        } else {
+          add("good", "<code>exp</code> is set and the lifetime (" + humanDur(life) + ") is short. Good.");
+        }
+      }
+    } else {
+      add("med", "<code>exp</code> is present but is not a number. It must be a NumericDate (seconds since 1970).");
+    }
+
+    // not-before
+    if ("nbf" in p && isNum(p.nbf) && p.nbf > now + 60) {
+      add("med", "<code>nbf</code> (not before) is " + fmtRel(p.nbf) + ": the token is <strong>not valid yet</strong> and verifiers will reject it until then.");
+    }
+
+    // issued-at
+    if ("iat" in p && isNum(p.iat) && p.iat > now + 60) {
+      add("med", "<code>iat</code> (issued at) is in the future (" + fmtRel(p.iat) + "). Usually a clock-skew or tampering signal.");
+    }
+    if (!("iat" in p)) {
+      add("info", "No <code>iat</code> claim. Not required, but it makes token age and lifetime auditable.");
+    }
+
+    // audience (light, genuinely useful)
+    if (!("aud" in p)) {
+      add("info", "No <code>aud</code> (audience). Without it, a token minted for one service can be replayed against another that trusts the same key.");
+    }
+
+    // payload secrecy
+    var sensitive = [];
+    Object.keys(p).forEach(function (k) { if (SENSITIVE.test(k)) sensitive.push(k); });
+    if (sensitive.length) {
+      add("high", "The payload contains secret-looking claim" + (sensitive.length > 1 ? "s" : "") + ": <code>" + sensitive.map(esc).join("</code>, <code>") + "</code>. A JWT payload is base64url-encoded, <strong>not encrypted</strong>; anyone holding the token reads it in clear text. Never put secrets here.");
+    } else {
+      add("info", "A JWT payload is encoded, not encrypted. Everyone who receives this token can read every claim below. Put nothing in it you would not show the bearer.");
+    }
+
+    // posture + summary
+    var hasHigh = f.some(function (x) { return x.sev === "high"; });
+    var hasMed = f.some(function (x) { return x.sev === "med"; });
+    var posture = hasHigh ? "danger" : (hasMed ? "warn" : "ok");
+
+    var summary, statusText;
+    if (unsigned) {
+      summary = "This token is <em>unsigned</em>. Its claims can be forged unless the verifier strictly rejects it.";
+      statusText = "unsigned";
+    } else if (sensitive.length) {
+      summary = "This token <em>exposes secret-looking data</em> in a payload anyone can read.";
+      statusText = "exposed";
+    } else if (posture === "warn") {
+      summary = "Decodes cleanly, with <em>claim-hygiene gaps</em> worth fixing.";
+      statusText = "has gaps";
+    } else {
+      summary = "Well-formed and signed with <em>" + esc(alg) + "</em>; the lifetime looks sane.";
+      statusText = "looks healthy";
+    }
+
+    return { findings: f, posture: posture, summary: summary, statusText: statusText, alg: alg, unsigned: unsigned };
+  }
+
+  // -------- rendering --------
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function valDisplay(v) {
+    if (typeof v === "string") return "\"" + v + "\"";
+    if (v === null) return "null";
+    if (typeof v === "object") {
+      try { return JSON.stringify(v); } catch (_) { return String(v); }
+    }
+    return String(v);
+  }
+
+  function renderRows(obj, descMap, isPayload) {
+    var keys = Object.keys(obj);
+    if (keys.length === 0) {
+      return "<tr><td class=\"mean\" colspan=\"3\"><span class=\"unknown\">empty object</span></td></tr>";
+    }
+    var now = Date.now() / 1000;
+    var html = "";
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      var v = obj[k];
+      var valClass = "val";
+      var valHtml = esc(valDisplay(v));
+
+      if (isPayload && TIME_CLAIMS[k] && isNum(v)) {
+        var flag = (k === "exp" && v < now) || (k === "nbf" && v > now + 60) || (k === "iat" && v > now + 60);
+        if (flag) valClass = "val flag";
+        valHtml = esc(String(v)) + "<span class=\"ts\">" + esc(fmtAbs(v)) + " &middot; " + esc(fmtRel(v)) + "</span>";
+      }
+
+      var desc = descMap[k];
+      var meanHtml = desc ? desc : "<span class=\"unknown\">" + (isPayload ? "custom claim" : "non-standard header") + "</span>";
+
+      html += "<tr>"
+        + "<td class=\"claim\">" + esc(k) + "</td>"
+        + "<td class=\"" + valClass + "\">" + valHtml + "</td>"
+        + "<td class=\"mean\">" + meanHtml + "</td>"
+        + "</tr>";
+    }
+    return html;
+  }
+
+  function clearTables(msg) {
+    headerBody.innerHTML = "<tr><td class=\"mean\" colspan=\"3\"><span class=\"unknown\">" + esc(msg) + "</span></td></tr>";
+    payloadBody.innerHTML = "<tr><td class=\"mean\" colspan=\"3\"><span class=\"unknown\">" + esc(msg) + "</span></td></tr>";
+    sigLine.className = "sig-line";
+    sigLine.innerHTML = "";
+  }
+
+  function render() {
+    var jwt = parseJwt(tokenEl.value);
+
+    if (jwt.empty) {
+      statusEl.className = "status warn";
+      statusEl.textContent = "empty";
+      summaryEl.innerHTML = "Paste a token, or pick an example below.";
+      findingsEl.innerHTML = "";
+      clearTables("nothing to show");
+      return;
+    }
+    if (!jwt.ok) {
+      statusEl.className = "status over";
+      statusEl.textContent = "can't decode";
+      summaryEl.innerHTML = esc(jwt.error);
+      findingsEl.innerHTML = "";
+      clearTables("—");
+      return;
+    }
+
+    var a = analyze(jwt);
+
+    if (a.posture === "danger") { statusEl.className = "status over"; }
+    else if (a.posture === "warn") { statusEl.className = "status warn"; }
+    else { statusEl.className = "status ok"; }
+    statusEl.textContent = a.statusText;
+
+    summaryEl.innerHTML = a.summary + " <span class=\"caveat\">(signature not verified)</span>";
+
+    // findings: high -> med -> good -> info
+    var rank = { high: 0, med: 1, good: 2, info: 3 };
+    var sorted = a.findings.slice().sort(function (x, y) { return rank[x.sev] - rank[y.sev]; });
+    var fHtml = "";
+    for (var i = 0; i < sorted.length; i++) {
+      var s = sorted[i];
+      var tag = s.sev === "high" ? "risk" : (s.sev === "med" ? "gap" : (s.sev === "good" ? "ok" : "note"));
+      fHtml += "<li class=\"" + s.sev + "\"><span class=\"tag\">" + tag + "</span>" + s.html + "</li>";
+    }
+    findingsEl.innerHTML = fHtml;
+
+    headerBody.innerHTML = renderRows(jwt.header, HEADER_DESC, false);
+    payloadBody.innerHTML = renderRows(jwt.payload, CLAIM_DESC, true);
+
+    if (a.unsigned) {
+      sigLine.className = "sig-line unsigned";
+      sigLine.innerHTML = "<strong>Signature:</strong> none. This token is unsigned and carries no integrity protection.";
+    } else {
+      sigLine.className = "sig-line";
+      sigLine.innerHTML = "<strong>Signature:</strong> present (" + esc(a.alg || "unknown alg") + "), " + jwt.signature.length + " base64url chars. Not verified here, that needs your secret or public key.";
+    }
+  }
+
+  // -------- example tokens (built live so timestamps are relative to now) --------
+  function makeToken(header, payload, withSig) {
+    var h = b64urlEncode(JSON.stringify(header));
+    var p = b64urlEncode(JSON.stringify(payload));
+    var sig = withSig === false ? "" : "c2lnbmF0dXJlLW5vdC12ZXJpZmllZC1ieS10aGlzLXRvb2w";
+    return h + "." + p + "." + sig;
+  }
+  function buildPreset(key) {
+    var now = Math.floor(Date.now() / 1000);
+    switch (key) {
+      case "healthy":
+        return makeToken({ alg: "HS256", typ: "JWT" },
+          { sub: "1234567890", name: "Ada Lovelace", iat: now, exp: now + 900 });
+      case "rs256":
+        return makeToken({ alg: "RS256", typ: "at+jwt", kid: "2026-06-key-1" },
+          { iss: "https://issuer.example.com", sub: "user_88a1", aud: "https://api.example.com", scope: "read write", iat: now, exp: now + 3600, jti: "9f1c4a2e" });
+      case "noexp":
+        return makeToken({ alg: "HS256", typ: "JWT" },
+          { sub: "42", role: "user", iat: now });
+      case "expired":
+        return makeToken({ alg: "HS256", typ: "JWT" },
+          { sub: "42", name: "Grace Hopper", iat: now - 7200, exp: now - 3600 });
+      case "notyet":
+        return makeToken({ alg: "HS256", typ: "JWT" },
+          { sub: "42", iat: now, nbf: now + 3600, exp: now + 7200 });
+      case "longlife":
+        return makeToken({ alg: "HS256", typ: "JWT" },
+          { sub: "service-account-7", iat: now, exp: now + 86400 * 365 });
+      case "algnone":
+        return makeToken({ alg: "none", typ: "JWT" },
+          { sub: "admin", role: "admin", iat: now }, false);
+      case "secrets":
+        return makeToken({ alg: "HS256", typ: "JWT" },
+          { sub: "42", email: "dev@example.com", password: "hunter2", api_key: "sk-live-9c1f3a7b22", iat: now, exp: now + 900 });
+      default:
+        return "";
+    }
+  }
+
+  // -------- url-hash state --------
+  function loadFromHash() {
+    if (!location.hash) return false;
+    try {
+      var v = decodeURIComponent(location.hash.slice(1));
+      if (v) { tokenEl.value = v; return true; }
+    } catch (_) {}
+    return false;
+  }
+  function saveToHash() {
+    var v = tokenEl.value.trim();
+    var enc = encodeURIComponent(v);
+    if (("#" + enc) !== location.hash) {
+      history.replaceState(null, "", v ? "#" + enc : location.pathname);
+    }
+  }
+
+  if (!loadFromHash()) {
+    tokenEl.value = buildPreset("healthy");
+  }
+
+  tokenEl.addEventListener("input", function () { render(); saveToHash(); });
+  presetsEl.addEventListener("click", function (e) {
+    var t = e.target;
+    if (t && t.tagName === "BUTTON" && t.dataset.preset) {
+      tokenEl.value = buildPreset(t.dataset.preset);
+      render();
+      saveToHash();
+      tokenEl.focus();
+    }
+  });
+
+  render();
+})();
+</script>
+
+</body>
+</html>
